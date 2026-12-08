@@ -1,6 +1,7 @@
 # E-ink Minimal Launcher
 
 A fork of Eink minimal launcher by bc1qwerty, made with the primary goal of optimizing the launcher for Viwoods devices. 
+
 Android launcher for e-ink devices and tablets (Boox Palma, Leaf 3).
 
 <p align="center">
