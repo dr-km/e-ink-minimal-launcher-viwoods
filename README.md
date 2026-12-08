@@ -8,6 +8,36 @@ Android launcher for e-ink devices and tablets (Boox Palma, Leaf 3).
   <img src="assets/photo.jpg" width="400" alt="Launcher on Device" />
 </p>
 
+## Changes from upstream
+
+- **Refresh corner removed.** Upstream had an invisible 60dp tap target in the bottom-right corner that sent Onyx's `ONYX_GC_ANYWAY` broadcast. Nothing on Viwoods firmware listens for it. Use the system refresh instead: swipe down from the top-left corner.
+- **Android Settings in the launcher menu.** The stock Viwoods launcher has no entry point to standard Android Settings.
+- **Default Launcher no longer crashes.** It falls back to Default Apps, then to Settings, when a screen is missing.
+- **Language follows the system** until you choose one. Upstream defaulted to Korean.
+- **All Apps padding uses dp.** App names no longer run under the index bar on dense screens.
+- **Own package ID** (`io.github.drkm.einklauncher`) and **own signing key**. Upstream signed releases with a debug keystore committed to the repo. That keystore, the prebuilt APKs and `local.properties` are removed here.
+
+## Build
+
+Put the key details in `keystore.properties` at the repo root (git-ignored), with an absolute `storeFile` path:
+
+```
+storeFile=/absolute/path/to/your.jks
+storePassword=...
+keyAlias=...
+keyPassword=...
+```
+
+Or set `KEYSTORE_FILE`, `KEYSTORE_PASSWORD`, `KEY_ALIAS` and `KEY_PASSWORD` instead. Then build with JDK 17:
+
+```bash
+./gradlew assembleRelease
+adb install -r app/build/outputs/apk/release/app-release.apk
+adb shell cmd package set-home-activity io.github.drkm.einklauncher/io.github.bc1qwerty.minimal.launcher.MainActivity
+```
+
+Without a key, `assembleRelease` produces an unsigned APK.
+
 ## Features
 
 - Light mode only: white high-contrast theme, no shadows, animations off by default (toggle in settings). Less ghosting on e-ink.
@@ -45,12 +75,6 @@ Android launcher for e-ink devices and tablets (Boox Palma, Leaf 3).
 - v1.2: Fixed index bar layering (always on top), refined "wave" pop-out visibility.
 - v1.1: Added column selection (1/2/3), improved index bar aesthetics, and centered favorites layout.
 - v1.0: Initial stable release.
-
-## Installation
-
-```bash
-adb install e-ink-minimal-launcher-v1.5.0.apk
-```
 
 ## License
 

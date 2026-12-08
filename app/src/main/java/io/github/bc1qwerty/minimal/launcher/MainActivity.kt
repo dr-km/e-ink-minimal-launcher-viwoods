@@ -41,7 +41,6 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvDateBattery: TextView
     private lateinit var tvAllApps: TextView
     private lateinit var recyclerViewApps: RecyclerView
-    private lateinit var btnRefreshScreen: View
     private lateinit var ivSettings: ImageView
     private lateinit var indexBarLayout: LinearLayout
     private lateinit var indexBarContainer: View
@@ -66,6 +65,7 @@ class MainActivity : AppCompatActivity() {
         private const val KEY_COLUMNS = "fav_columns"
         private const val KEY_ANIMATION = "animation_enabled"
         private const val KEY_LOCALE = "date_locale"
+        private const val REPO_URL = "https://github.com/dr-km/e-ink-minimal-launcher"
         private val POTENTIAL_INDICES = listOf("★", "ㄱ", "ㄴ", "ㄷ", "ㄹ", "ㅁ", "ㅂ", "ㅅ", "ㅇ", "ㅈ", "ㅊ", "ㅋ", "ㅌ", "ㅍ", "ㅎ", 
                                               "A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N", "O", "P", "Q", "R", "S", "T", "U", "V", "W", "X", "Y", "Z", "#")
     }
@@ -86,7 +86,12 @@ class MainActivity : AppCompatActivity() {
         prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         favColumns = prefs.getInt(KEY_COLUMNS, 2)
         isAnimationEnabled = prefs.getBoolean(KEY_ANIMATION, false)
-        dateLocale = prefs.getString(KEY_LOCALE, "KO") ?: "KO"
+        // Upstream defaulted to Korean; follow the system language until the user picks one.
+        dateLocale = prefs.getString(KEY_LOCALE, null) ?: when (Locale.getDefault().language) {
+            "ko" -> "KO"
+            "ja" -> "JA"
+            else -> "EN"
+        }
 
         initViews()
         setupRecyclerView()
@@ -138,7 +143,6 @@ class MainActivity : AppCompatActivity() {
         tvDateBattery = findViewById(R.id.tvDateBattery)
         tvAllApps = findViewById(R.id.tvAllApps)
         recyclerViewApps = findViewById(R.id.recyclerViewApps)
-        btnRefreshScreen = findViewById(R.id.btnRefreshScreen)
         ivSettings = findViewById(R.id.ivSettings)
         indexBarLayout = findViewById(R.id.indexBarLayout)
         indexBarContainer = findViewById(R.id.indexBarContainer)
@@ -377,16 +381,20 @@ class MainActivity : AppCompatActivity() {
             setupIndexBar()
             indexBarContainer.visibility = View.VISIBLE
             tvAllApps.text = textAllApps
-            recyclerViewApps.setPadding(24, 0, 60, 0)
+            // dp, not px: on any screen above mdpi, 60px is narrower than the
+            // 60dp index bar, so long app names ran underneath it.
+            recyclerViewApps.setPadding(dp(16), 0, dp(64), 0)
         } else {
             recyclerViewApps.layoutManager = GridLayoutManager(this, favColumns)
             calculateItemHeight()
             appAdapter.updateData(favoriteAppsList, true)
             indexBarContainer.visibility = View.GONE
             tvAllApps.text = textFavorites
-            recyclerViewApps.setPadding(24, 0, 24, 0)
+            recyclerViewApps.setPadding(dp(16), 0, dp(16), 0)
         }
     }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     private fun onOrderChanged(newList: List<AppInfo>) {
         if (!isShowingAllApps) {
@@ -471,18 +479,16 @@ class MainActivity : AppCompatActivity() {
             }
         }
         ivSettings.setOnClickListener { showSettingsMenu() }
-        btnRefreshScreen.setOnClickListener {
-            // Onyx/Boox GC refresh broadcast
-            sendBroadcast(Intent("android.intent.action.ONYX_GC_ANYWAY"))
-            window.decorView.invalidate()
-        }
+        // No in-app refresh control: Viwoods firmware has its own full refresh
+        // (swipe down from the top-left corner), and the Onyx broadcast the
+        // upstream corner button sent has no receiver there.
     }
 
     private fun showSettingsMenu() {
         val options = when (dateLocale) {
-            "EN" -> arrayOf("Grid Settings", "Animation Settings", "Language Settings", "App Info", "Default Launcher", "Uninstall Launcher", "Restart Launcher", "Privacy Policy", "Terms of Service", "GitHub")
-            "JA" -> arrayOf("グリッド設定", "アニメーション設定", "言語設定", "アプリ情報", "デフォルトランチャー", "アンインストール", "再起動", "プライバシーポリシー", "利用規約", "GitHub")
-            else -> arrayOf("즐겨찾기 배치 설정", "애니메이션 설정", "언어 설정", "앱 정보", "기본 런처 설정", "런처 삭제", "런처 재시작", "개인정보취급방침", "서비스이용약관", "GitHub 저장소")
+            "EN" -> arrayOf("Grid Settings", "Animation Settings", "Language Settings", "Android Settings", "App Info", "Default Launcher", "Uninstall Launcher", "Restart Launcher", "Privacy Policy", "Terms of Service", "GitHub")
+            "JA" -> arrayOf("グリッド設定", "アニメーション設定", "言語設定", "Android 設定", "アプリ情報", "デフォルトランチャー", "アンインストール", "再起動", "プライバシーポリシー", "利用規約", "GitHub")
+            else -> arrayOf("즐겨찾기 배치 설정", "애니메이션 설정", "언어 설정", "Android 설정", "앱 정보", "기본 런처 설정", "런처 삭제", "런처 재시작", "개인정보취급방침", "서비스이용약관", "GitHub 저장소")
         }
         AlertDialog.Builder(ContextThemeWrapper(this, R.style.EinkAlertDialogTheme))
             .setTitle(textSettings)
@@ -491,13 +497,14 @@ class MainActivity : AppCompatActivity() {
                     0 -> showColumnSettings()
                     1 -> showAnimationSettings()
                     2 -> showLocaleSettings()
-                    3 -> openAppInfo()
-                    4 -> openDefaultLauncherSettings()
-                    5 -> uninstallLauncher()
-                    6 -> restartLauncher()
-                    7 -> openUrl("https://github.com/bc1qwerty/e-ink-minimal-launcher/blob/main/PRIVACY.md")
-                    8 -> openUrl("https://github.com/bc1qwerty/e-ink-minimal-launcher/blob/main/TERMS.md")
-                    9 -> openUrl("https://github.com/bc1qwerty/e-ink-minimal-launcher")
+                    3 -> openAndroidSettings()
+                    4 -> openAppInfo()
+                    5 -> openDefaultLauncherSettings()
+                    6 -> uninstallLauncher()
+                    7 -> restartLauncher()
+                    8 -> openUrl("$REPO_URL/blob/main/PRIVACY.md")
+                    9 -> openUrl("$REPO_URL/blob/main/TERMS.md")
+                    10 -> openUrl(REPO_URL)
                 }
             }
             .setNegativeButton(textClose, null)
@@ -581,7 +588,34 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun openDefaultLauncherSettings() { startActivity(Intent(Settings.ACTION_HOME_SETTINGS)) }
+    // The stock Viwoods launcher has no entry point to standard Android Settings,
+    // so these screens are hard to reach on the AiPaper without this menu.
+    private fun openAndroidSettings() {
+        startFirstAvailable(Intent(Settings.ACTION_SETTINGS))
+    }
+
+    // Upstream called ACTION_HOME_SETTINGS directly; on firmware without that screen
+    // the ActivityNotFoundException crashed the launcher. Fall back instead.
+    private fun openDefaultLauncherSettings() {
+        startFirstAvailable(
+            Intent(Settings.ACTION_HOME_SETTINGS),
+            Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS),
+            Intent(Settings.ACTION_SETTINGS)
+        )
+    }
+
+    private fun startFirstAvailable(vararg intents: Intent) {
+        for (intent in intents) {
+            try {
+                startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                return
+            } catch (e: Exception) {
+                // try the next one
+            }
+        }
+        val msg = when (dateLocale) { "EN" -> "Cannot open settings"; "JA" -> "設定を開けません"; else -> "설정을 열 수 없습니다." }
+        Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+    }
     private fun uninstallLauncher() { startActivity(Intent(Intent.ACTION_DELETE, Uri.parse("package:" + packageName))) }
     private fun restartLauncher() {
         val intent = Intent(this, MainActivity::class.java).apply {
