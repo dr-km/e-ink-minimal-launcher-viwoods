@@ -15,7 +15,7 @@ Android launcher for e-ink devices and tablets (Boox Palma, Leaf 3).
 - **Default Launcher no longer crashes.** It falls back to Default Apps, then to Settings, when a screen is missing.
 - **Language follows the system** until you choose one. Upstream defaulted to Korean.
 - **All Apps padding uses dp.** App names no longer run under the index bar on dense screens.
-- **Own package ID** (`io.github.drkm.einklauncher`) and **own signing key**. Upstream signed releases with a debug keystore committed to the repo. That keystore, the prebuilt APKs and `local.properties` are removed here.
+- **Own package ID** (`io.github.einkminimal.viwoods`) and **own signing key**. Upstream signed releases with a debug keystore committed to the repo. That keystore, the prebuilt APKs and `local.properties` are removed here.
 
 ## Build
 
@@ -33,7 +33,7 @@ Or set `KEYSTORE_FILE`, `KEYSTORE_PASSWORD`, `KEY_ALIAS` and `KEY_PASSWORD` inst
 ```bash
 ./gradlew assembleRelease
 adb install -r app/build/outputs/apk/release/app-release.apk
-adb shell cmd package set-home-activity io.github.drkm.einklauncher/io.github.bc1qwerty.minimal.launcher.MainActivity
+adb shell cmd package set-home-activity io.github.einkminimal.viwoods/io.github.bc1qwerty.minimal.launcher.MainActivity
 ```
 
 Without a key, `assembleRelease` produces an unsigned APK.
