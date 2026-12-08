@@ -8,14 +8,39 @@ Android launcher for e-ink devices and tablets (Boox Palma, Leaf 3).
   <img src="assets/photo.jpg" width="400" alt="Launcher on Device" />
 </p>
 
+Target device: viwoods AiPaper Reader (6.13", 824×1648, Android 16). The panel resolution matches the Boox Palma the upstream launcher was built for.
+
 ## Changes from upstream
 
-- **Refresh corner removed.** Upstream had an invisible 60dp tap target in the bottom-right corner that sent Onyx's `ONYX_GC_ANYWAY` broadcast. Nothing on Viwoods firmware listens for it. Use the system refresh instead: swipe down from the top-left corner.
+Viwoods
+- **Refresh corner removed.** Upstream had an invisible 60dp tap target in the bottom-right corner that sent Onyx's `ONYX_GC_ANYWAY` broadcast. Nothing on Viwoods firmware listens for it; use the system's own refresh.
+- **Page-turn buttons.** On Favorites, page forward opens All Apps. In All Apps, the buttons jump a screen at a time, and page back at the top returns to Favorites. Handles `PAGE_UP`/`PAGE_DOWN` and D-pad up/down; the codes the Reader actually sends are still to be confirmed on the device.
 - **Android Settings in the launcher menu.** The stock Viwoods launcher has no entry point to standard Android Settings.
 - **Default Launcher no longer crashes.** It falls back to Default Apps, then to Settings, when a screen is missing.
+
+E-ink
+- **No toasts.** Upstream showed fading toasts for adding and removing favorites and more. Success messages are gone; errors and "Favorites full" use a dialog with no animation.
+- **No ripples.** Tap feedback is an instant grey pressed state.
+- **Lighter index bar.** Dragging only redraws the letter that changes, shown inverted (white on black), instead of resizing every letter on each move.
+
+Other
 - **Language follows the system** until you choose one. Upstream defaulted to Korean.
-- **All Apps padding uses dp.** App names no longer run under the index bar on dense screens.
+- **Clock follows the system 12/24-hour setting.** Upstream was fixed at 24-hour.
+- **Favorites survive a smaller grid.** Upstream saved only the visible favorites, so reducing the columns deleted the rest on the next save.
+- **All Apps padding uses dp.** App names no longer run under the index bar.
+- **Fewer permissions.** `QUERY_ALL_PACKAGES` and `SET_WALLPAPER` are gone; the launcher-intent `<queries>` entry covers the app list.
 - **Own package ID** (`io.github.drkm.einkminimal_viwoods`) and **own signing key**. Upstream signed releases with a debug keystore committed to the repo. That keystore, the prebuilt APKs and `local.properties` are removed here.
+
+## Moving from the upstream launcher
+
+The package ID differs, so Android treats this as a separate app. `tools/migrate-favorites.sh` copies your favorites, grid, language and animation settings from an upstream install (`com.palma.minimal.launcher` or `io.github.bc1qwerty.minimal.launcher`). It needs root in `adb shell`; on Viwoods, run `viwoods-unlock.sh` first.
+
+```bash
+adb install einkminimal_viwoods.apk          # don't open it or set it as home yet
+tools/migrate-favorites.sh
+adb shell cmd package set-home-activity io.github.drkm.einkminimal_viwoods/io.github.bc1qwerty.minimal.launcher.MainActivity
+adb uninstall com.palma.minimal.launcher     # or io.github.bc1qwerty.minimal.launcher
+```
 
 ## Build
 

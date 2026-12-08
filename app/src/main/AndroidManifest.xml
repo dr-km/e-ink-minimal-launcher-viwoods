@@ -1,9 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
-    <uses-permission android:name="android.permission.SET_WALLPAPER" />
-
+    <!-- No QUERY_ALL_PACKAGES or SET_WALLPAPER: the <queries> entry below is all
+         an app list needs, and nothing sets a wallpaper. -->
     <queries>
         <intent>
             <action android:name="android.intent.action.MAIN" />

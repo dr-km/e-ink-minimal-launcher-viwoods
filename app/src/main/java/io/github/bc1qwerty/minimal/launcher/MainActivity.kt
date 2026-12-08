@@ -14,6 +14,7 @@ import android.os.BatteryManager
 import android.os.Bundle
 import android.provider.Settings
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
@@ -21,7 +22,6 @@ import android.view.ViewTreeObserver
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
-import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
@@ -224,10 +224,11 @@ class MainActivity : AppCompatActivity() {
                         val index = ((y / height) * availableIndices.size).toInt()
                         if (index >= 0 && index < availableIndices.size) {
                             if (index != currentSelectedIndex) {
+                                val previous = currentSelectedIndex
                                 currentSelectedIndex = index
                                 filterAppsByLabel(availableIndices[index])
+                                applyWaveEffect(previous, index)
                             }
-                            applyWaveEffect(index)
                         }
                     }
                     true
@@ -242,46 +243,38 @@ class MainActivity : AppCompatActivity() {
         indexBarContainer.visibility = if (isShowingAllApps) View.VISIBLE else View.GONE
     }
 
-    private fun applyWaveEffect(selectedIndex: Int) {
-        for (i in 0 until indexBarLayout.childCount) {
-            val tv = indexBarLayout.getChildAt(i) as TextView
-            val dist = abs(i - selectedIndex)
-            
-            if (isAnimationEnabled) {
-                val translationX = when (dist) {
+    // Only the cells that change are touched. Upstream re-sized and re-coloured every
+    // letter on each move event, and on e-ink every view update is a panel refresh.
+    private fun applyWaveEffect(previous: Int, selected: Int) {
+        if (previous in 0 until indexBarLayout.childCount) {
+            setIndexCellSelected(indexBarLayout.getChildAt(previous) as TextView, false)
+        }
+        setIndexCellSelected(indexBarLayout.getChildAt(selected) as TextView, true)
+        if (isAnimationEnabled) {
+            for (i in 0 until indexBarLayout.childCount) {
+                indexBarLayout.getChildAt(i).translationX = when (abs(i - selected)) {
                     0 -> -150f
                     1 -> -90f
                     2 -> -45f
                     3 -> -22f
                     else -> 0f
                 }
-                tv.translationX = translationX
-            } else {
-                tv.translationX = 0f
-            }
-            
-            if (dist == 0) {
-                tv.setTextColor(0xFF000000.toInt())
-                tv.textSize = 32f
-                tv.setTypeface(null, Typeface.BOLD)
-                tv.setBackgroundColor(0x22000000) // Very light grey circle/background effect
-            } else {
-                tv.setTextColor(0xFF000000.toInt())
-                tv.textSize = 24f
-                tv.setTypeface(null, Typeface.NORMAL)
-                tv.setBackgroundColor(0x00000000)
             }
         }
     }
 
+    // Inverted colours instead of a larger font, so the bar never has to re-layout.
+    private fun setIndexCellSelected(tv: TextView, selected: Boolean) {
+        tv.setTextColor(if (selected) 0xFFFFFFFF.toInt() else 0xFF000000.toInt())
+        tv.setBackgroundColor(if (selected) 0xFF000000.toInt() else 0x00000000)
+    }
+
     private fun resetWaveEffect() {
-        for (i in 0 until indexBarLayout.childCount) {
-            val tv = indexBarLayout.getChildAt(i) as TextView
-            tv.translationX = 0f
-            tv.setTextColor(0xFF000000.toInt())
-            tv.textSize = 24f
-            tv.setTypeface(null, Typeface.BOLD)
-            tv.setBackgroundColor(0x00000000)
+        if (currentSelectedIndex in 0 until indexBarLayout.childCount) {
+            setIndexCellSelected(indexBarLayout.getChildAt(currentSelectedIndex) as TextView, false)
+        }
+        if (isAnimationEnabled) {
+            for (i in 0 until indexBarLayout.childCount) indexBarLayout.getChildAt(i).translationX = 0f
         }
         currentSelectedIndex = -1
     }
@@ -351,17 +344,19 @@ class MainActivity : AppCompatActivity() {
         filterFavorites()
     }
 
+    // The full saved order, including favourites past the current grid limit and apps
+    // that are not installed right now. Upstream saved only the visible ones, so
+    // shrinking the grid deleted the rest for good on the next save.
+    private var favoritePackages = mutableListOf<String>()
+
     private fun filterFavorites() {
         val favString = prefs.getString(KEY_FAVORITES, "") ?: ""
-        val favPackageList = if (favString.isEmpty()) mutableListOf() else favString.split(",").toMutableList()
-        favoriteAppsList.clear()
-        favPackageList.forEach { pkg ->
-            allAppsList.find { it.packageName == pkg }?.let { favoriteAppsList.add(it) }
-        }
+        favoritePackages = favString.split(",").filter { it.isNotBlank() }.toMutableList()
         val limit = favColumns * 4
-        if (favoriteAppsList.size > limit) {
-            favoriteAppsList = favoriteAppsList.take(limit).toMutableList()
-        }
+        favoriteAppsList = favoritePackages
+            .mapNotNull { pkg -> allAppsList.find { it.packageName == pkg } }
+            .take(limit)
+            .toMutableList()
         if (favoriteAppsList.isEmpty() && allAppsList.isNotEmpty()) {
             favoriteAppsList.addAll(allAppsList.take(limit.coerceAtMost(allAppsList.size)))
             saveFavorites()
@@ -370,8 +365,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun saveFavorites() {
-        val favString = favoriteAppsList.joinToString(",") { it.packageName }
-        prefs.edit().putString(KEY_FAVORITES, favString).apply()
+        // Visible favourites first, in on-screen order, then everything else that was saved.
+        val shown = favoriteAppsList.map { it.packageName }
+        favoritePackages = (shown + favoritePackages.filter { it !in shown }).toMutableList()
+        prefs.edit().putString(KEY_FAVORITES, favoritePackages.joinToString(",")).apply()
     }
 
     private fun updateDisplayList() {
@@ -396,6 +393,40 @@ class MainActivity : AppCompatActivity() {
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
+    // Replaces upstream's Toasts. A toast fades in and out, and each frame is an e-ink
+    // refresh; the e-ink dialog theme has no window animation, so this draws once.
+    private fun showNotice(msg: String) {
+        AlertDialog.Builder(ContextThemeWrapper(this, R.style.EinkAlertDialogTheme))
+            .setMessage(msg)
+            .setPositiveButton(textConfirm, null)
+            .show()
+    }
+
+    // AiPaper Reader page-turn buttons. Handles PAGE_UP/PAGE_DOWN and D-pad up/down;
+    // which codes the Reader's buttons actually send still needs checking on the device.
+    // Favorites: forward opens All Apps. All Apps: jump a screen at a time, and back
+    // at the top of the list returns to Favorites.
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        val forward = keyCode == KeyEvent.KEYCODE_PAGE_DOWN || keyCode == KeyEvent.KEYCODE_DPAD_DOWN
+        val back = keyCode == KeyEvent.KEYCODE_PAGE_UP || keyCode == KeyEvent.KEYCODE_DPAD_UP
+        if (!forward && !back) return super.onKeyDown(keyCode, event)
+        if (!isShowingAllApps) {
+            if (forward) {
+                isShowingAllApps = true
+                updateDisplayList()
+            }
+            return true
+        }
+        if (back && !recyclerViewApps.canScrollVertically(-1)) {
+            showFavorites()
+            return true
+        }
+        // One jump with a little overlap, no smooth scrolling.
+        val step = (recyclerViewApps.height * 0.9f).toInt()
+        recyclerViewApps.scrollBy(0, if (forward) step else -step)
+        return true
+    }
+
     private fun onOrderChanged(newList: List<AppInfo>) {
         if (!isShowingAllApps) {
             favoriteAppsList = newList.toMutableList()
@@ -404,7 +435,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun updateHeader() {
-        val timeFormat = SimpleDateFormat("HH:mm", Locale.getDefault())
+        val timePattern = if (android.text.format.DateFormat.is24HourFormat(this)) "HH:mm" else "h:mm"
+        val timeFormat = SimpleDateFormat(timePattern, Locale.getDefault())
         val selectedLocale = when (dateLocale) {
             "EN" -> Locale.ENGLISH
             "JA" -> Locale.JAPANESE
@@ -479,9 +511,8 @@ class MainActivity : AppCompatActivity() {
             }
         }
         ivSettings.setOnClickListener { showSettingsMenu() }
-        // No in-app refresh control: Viwoods firmware has its own full refresh
-        // (swipe down from the top-left corner), and the Onyx broadcast the
-        // upstream corner button sent has no receiver there.
+        // No in-app refresh control: Viwoods firmware has its own refresh controls,
+        // and the Onyx broadcast the upstream corner button sent has no receiver there.
     }
 
     private fun showSettingsMenu() {
@@ -565,12 +596,6 @@ class MainActivity : AppCompatActivity() {
             .setSingleChoiceItems(options, checkedItem) { dialog, which ->
                 isAnimationEnabled = (which == 1)
                 prefs.edit().putBoolean(KEY_ANIMATION, isAnimationEnabled).apply()
-                val toastMsg = when (dateLocale) {
-                    "EN" -> if(isAnimationEnabled) "Animation On" else "Animation Off"
-                    "JA" -> if(isAnimationEnabled) "アニメーション オン" else "アニメーション オフ"
-                    else -> if(isAnimationEnabled) "애니메이션이 켜졌습니다." else "애니메이션이 꺼졌습니다."
-                }
-                Toast.makeText(this, toastMsg, Toast.LENGTH_SHORT).show()
                 dialog.dismiss()
             }
             .show()
@@ -584,7 +609,7 @@ class MainActivity : AppCompatActivity() {
             startActivity(intent)
         } catch (e: Exception) {
             val msg = when (dateLocale) { "EN" -> "Cannot open settings"; "JA" -> "設定を開けません"; else -> "설정을 열 수 없습니다." }
-            Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+            showNotice(msg)
         }
     }
 
@@ -614,7 +639,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
         val msg = when (dateLocale) { "EN" -> "Cannot open settings"; "JA" -> "設定を開けません"; else -> "설정을 열 수 없습니다." }
-        Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+        showNotice(msg)
     }
     private fun uninstallLauncher() { startActivity(Intent(Intent.ACTION_DELETE, Uri.parse("package:" + packageName))) }
     private fun restartLauncher() {
@@ -628,7 +653,7 @@ class MainActivity : AppCompatActivity() {
         try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } 
         catch (e: Exception) { 
             val msg = when (dateLocale) { "EN" -> "Cannot open URL"; "JA" -> "URLを開けません"; else -> "URL을 열 수 없습니다." }
-            Toast.makeText(this, msg, Toast.LENGTH_SHORT).show() 
+            showNotice(msg)
         }
     }
     private fun onAppClicked(appInfo: AppInfo) {
@@ -646,11 +671,11 @@ class MainActivity : AppCompatActivity() {
                     startActivity(it)
                 } catch (e2: Exception) {
                     val msg = when (dateLocale) { "EN" -> "Cannot launch app"; "JA" -> "アプリを起動できません"; else -> "앱을 실행할 수 없습니다." }
-                    Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+                    showNotice(msg)
                 }
             } ?: run {
                 val msg = when (dateLocale) { "EN" -> "Cannot launch app"; "JA" -> "アプリを起動できません"; else -> "앱을 실행할 수 없습니다." }
-                Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+                showNotice(msg)
             }
         }
     }
@@ -670,16 +695,13 @@ class MainActivity : AppCompatActivity() {
                 .setPositiveButton(textConfirm) { _, _ ->
                     if (isFav) {
                         favoriteAppsList.removeAll { it.packageName == appInfo.packageName }
-                        val tMsg = when(dateLocale) { "EN" -> "Removed"; "JA" -> "削除しました"; else -> "제거됨" }
-                        Toast.makeText(this, tMsg, Toast.LENGTH_SHORT).show()
+                        favoritePackages.remove(appInfo.packageName)
                     } else {
                         if (favoriteAppsList.size < favColumns * 4) {
                             favoriteAppsList.add(appInfo)
-                            val tMsg = when(dateLocale) { "EN" -> "Added"; "JA" -> "追加しました"; else -> "추가됨" }
-                            Toast.makeText(this, tMsg, Toast.LENGTH_SHORT).show()
                         } else {
                             val tMsg = when(dateLocale) { "EN" -> "Favorites full"; "JA" -> "お気に入りがいっぱいです"; else -> "즐겨찾기가 가득 찼습니다." }
-                            Toast.makeText(this, tMsg, Toast.LENGTH_SHORT).show()
+                            showNotice(tMsg)
                         }
                     }
                     saveFavorites()
