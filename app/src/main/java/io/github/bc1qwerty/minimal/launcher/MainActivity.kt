@@ -65,7 +65,7 @@ class MainActivity : AppCompatActivity() {
         private const val KEY_COLUMNS = "fav_columns"
         private const val KEY_ANIMATION = "animation_enabled"
         private const val KEY_LOCALE = "date_locale"
-        private const val REPO_URL = "https://github.com/dr-km/e-ink-minimal-launcher"
+        private const val REPO_URL = "https://github.com/dr-km/e-ink-minimal-launcher-viwoods"
         private val POTENTIAL_INDICES = listOf("★", "ㄱ", "ㄴ", "ㄷ", "ㄹ", "ㅁ", "ㅂ", "ㅅ", "ㅇ", "ㅈ", "ㅊ", "ㅋ", "ㅌ", "ㅍ", "ㅎ", 
                                               "A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N", "O", "P", "Q", "R", "S", "T", "U", "V", "W", "X", "Y", "Z", "#")
     }
